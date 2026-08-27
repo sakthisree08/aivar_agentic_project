@@ -3,7 +3,6 @@ Tool 1: Extract Action Items from Meeting Notes
 """
 
 import json
-import openai
 from typing import List, Dict, Any
 from config import Config
 from models import ActionItem, Priority, Status
@@ -58,10 +57,18 @@ Return as JSON array:
 
     for attempt in range(Config.MAX_RETRIES):
         try:
-            client = openai.OpenAI(api_key=Config.OPENAI_API_KEY)
+            # Choose provider based on config
+            if Config.LLM_PROVIDER == "groq":
+                from groq import Groq
+                client = Groq(api_key=Config.GROQ_API_KEY)
+                model = Config.GROQ_MODEL
+            else:
+                import openai
+                client = openai.OpenAI(api_key=Config.OPENAI_API_KEY)
+                model = Config.OPENAI_MODEL
             
             response = client.chat.completions.create(
-                model=Config.OPENAI_MODEL,
+                model=model,
                 messages=[
                     {"role": "system", "content": "You extract action items accurately. Never hallucinate information."},
                     {"role": "user", "content": prompt}

@@ -12,6 +12,7 @@ from agent.perceive import perceive
 from agent.reason import reason
 from agent.act import act
 from agent.reflect import reflect
+from utils.logger import get_logger
 from models import ActionItem, Meeting, AuditLog
 
 # Setup logging
@@ -35,15 +36,27 @@ def run_agent_loop(meeting_notes: str, session_id: str = "default", max_iteratio
     
     # Get memory instance
     memory = get_memory_store()
+    structured_logger = get_logger()
     
     # 1. Recall memory for this session
     memory_context = memory.recall(session_id)
     logger.info(f"Recalled memory for session {session_id}: {memory_context}")
+    structured_logger.info("Memory recalled", 
+        session_id=session_id,
+        memory_keys=list(memory_context.keys()) if memory_context else []
+    )
     
     # Store results
     all_items = []
     iteration_logs = []
     current_result = None
+    
+    # Token tracking
+    total_tokens = 0
+    token_budget = 5000  # Example budget
+    
+    # Cycle detection - track recent actions
+    action_history = []
     
     print(f"\n{'='*60}")
     print(f"🚀 Starting Agent Loop - Session: {session_id}")
@@ -68,6 +81,18 @@ def run_agent_loop(meeting_notes: str, session_id: str = "default", max_iteratio
         print(f"   ✅ Action: {decision.get('action')}")
         print(f"   💭 Reason: {decision.get('reasoning')}")
         
+        # Track action for cycle detection
+        action_history.append(decision.get('action'))
+        
+        # Check for cycles (same action 3 times in a row)
+        if len(action_history) >= 3:
+            last_three = action_history[-3:]
+            if len(set(last_three)) == 1:
+                print(f"⚠️ Cycle detected! Same action repeated: {last_three[0]}")
+                # Force complete
+                print("🛑 Breaking loop due to cycle detection")
+                break
+        
         # Step 3: ACT
         print(f"\n⚡ ACT: Executing {decision.get('action')}...")
         start_time_act = time.time()
@@ -81,6 +106,16 @@ def run_agent_loop(meeting_notes: str, session_id: str = "default", max_iteratio
                 all_items = result['data']
             elif isinstance(result['data'], dict) and 'summary' in result['data']:
                 print(f"   📋 {result['data']['summary']}")
+        
+        # Estimate token usage
+        total_tokens += len(meeting_notes.split()) * 1.5  # Rough estimate
+        print(f"   📊 Token usage: ~{int(total_tokens)}/{token_budget}")
+        
+        # Check token budget
+        if total_tokens > token_budget:
+            print(f"⚠️ Token budget exceeded: {int(total_tokens)} > {token_budget}")
+            print("🛑 Breaking loop due to token budget")
+            break
         
         # Step 4: REFLECT
         print("\n🤔 REFLECT: Evaluating outcome...")
@@ -98,6 +133,15 @@ def run_agent_loop(meeting_notes: str, session_id: str = "default", max_iteratio
             "duration": time.time() - start_time
         }
         iteration_logs.append(iteration_log)
+        
+        # Structured logging
+        structured_logger.info("Iteration complete",
+            iteration=iteration + 1,
+            action=decision.get('action'),
+            status=result.get('status'),
+            items_found=len(all_items) if all_items else 0,
+            duration=round(time.time() - start_time, 2)
+        )
         
         # Store current result
         current_result = result
@@ -129,8 +173,7 @@ def run_agent_loop(meeting_notes: str, session_id: str = "default", max_iteratio
     
     # Format output
     final_output = format_output(all_items, memory_context)
-    
-    # Save to database (will implement later)
+    print(final_output)
     
     return {
         "success": True,

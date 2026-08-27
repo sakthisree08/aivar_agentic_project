@@ -3,10 +3,10 @@ Reason Step - LLM decides what action to take
 """
 
 import json
-import openai
 from typing import Dict, Any
 from config import Config
 from models import ActionItem
+from utils.retry import retry_with_backoff
 
 def reason(observation: Dict[str, Any], iteration: int) -> Dict[str, Any]:
     """
@@ -53,10 +53,18 @@ Respond in JSON format:
     # Call LLM with retry
     for attempt in range(Config.MAX_RETRIES):
         try:
-            client = openai.OpenAI(api_key=Config.OPENAI_API_KEY)
+            # Choose provider based on config
+            if Config.LLM_PROVIDER == "groq":
+                from groq import Groq
+                client = Groq(api_key=Config.GROQ_API_KEY)
+                model = Config.GROQ_MODEL
+            else:
+                import openai
+                client = openai.OpenAI(api_key=Config.OPENAI_API_KEY)
+                model = Config.OPENAI_MODEL
             
             response = client.chat.completions.create(
-                model=Config.OPENAI_MODEL,
+                model=model,
                 messages=[
                     {"role": "system", "content": "You are a helpful assistant that extracts action items."},
                     {"role": "user", "content": prompt}

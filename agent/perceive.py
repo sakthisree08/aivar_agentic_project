@@ -5,7 +5,6 @@ Takes meeting notes and memory context, prepares for reasoning
 
 from typing import Dict, Any
 from models import Meeting
-
 def perceive(meeting_notes: str, memory_context: Dict[str, Any] = None) -> Dict[str, Any]:
     """
     Perceive step: Structure and enrich raw input
